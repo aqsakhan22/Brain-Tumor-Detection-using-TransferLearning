@@ -19,7 +19,7 @@ Upload these files to your Hugging Face Space:
 
 1. `app.py`
 2. `requirements.txt`
-3. `brain_tumor_mri_vgg16_finetune.h5`
+3. `brain_tumor_mri_vgg16_finetune.keras`
 
 
 
