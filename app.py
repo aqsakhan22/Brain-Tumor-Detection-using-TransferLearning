@@ -1,7 +1,9 @@
 import gradio as gr
 import tensorflow as tf
 import numpy as np
-from PIL import Image
+
+from keras.src.applications.vgg16 import preprocess_input
+from tensorflow.keras.preprocessing.image import img_to_array
 from reportlab.platypus import (
     SimpleDocTemplate,
     Paragraph,
@@ -19,7 +21,7 @@ from datetime import datetime
 
 # Load Model
 
-model = tf.keras.models.load_model("brain_tumor_mri_vgg16_finetune_save.h5")
+model = tf.keras.models.load_model("brain_tumor_mri_final.keras")
 
 # Classes
 class_names = ['glioma', 'meningioma', 'notumor', 'pituitary']
@@ -137,53 +139,40 @@ def create_report_mri(predicted_class, confidence):
 
     return pdf_path
 
-def predict(image):
+def predict_image(img_path):
+  """Predict the tumor class for a single image file, robust to RGBA/grayscale input."""
+  # # Convert to RGB
+  image = img_path.convert("RGB")
+  # Resize
+  image = image.resize((IMG_SIZE, IMG_SIZE))
+  img_array = img_to_array(image)
+  img_array = np.expand_dims(img_array, axis=0)
 
-    # Convert to RGB
-    image = image.convert("RGB")
-
-    # Resize
-    image = image.resize((IMG_SIZE, IMG_SIZE))
-
-    # Convert to numpy
-    img_array = np.array(image)
-
-    # Normalize
-    img_array = img_array / 255.0
-
-    # Add batch dimension
-    img_array = np.expand_dims(img_array, axis=0)
-
-    # Prediction
-    prediction = model.predict(img_array)[0]
-
-    predicted_class = class_names[np.argmax(prediction)]
-
-    confidence = float(np.max(prediction))
-    # create MRI REPORT code calling
-    pdf_path = create_report_mri(predicted_class, confidence)
-
-    return (
-        {
-    class_names[i]: float(prediction[i])
-    for i in range(len(class_names))
-        },
-    pdf_path
-    
-     )
+  # Use the SAME preprocessing as training -- this is critical for correct predictions
+  img_array = preprocess_input(img_array)
+  prediction = model.predict(img_array,verbose=0)[0]
+  predicted_class = class_names[np.argmax(prediction)]
+  confidence = float(np.max(prediction))
+  
+  # MRI REPORT
+  report=create_report_mri(predicted_class,confidence)
+  return ({
+        predicted_class:confidence
+    # class_names[i]: float(prediction[i])
+    # for i in range(len(class_names))
+    }, report)
 
 
 interface = gr.Interface(
-    fn=predict,
+    fn=predict_image,
     inputs=gr.Image(type="pil"),
     outputs=[
         gr.Label(num_top_classes=4),
         gr.File(label="Download Report")
     ],
     title="Brain Tumor Classification",
-    description="Classify MRI images into Glioma, Meningioma, Pituitary, or No Tumor using VGG16 Transfer Learning." \
-    "Only use MRI images",
-    
+    description="Classify MRI images into Glioma, Meningioma, Pituitary, or No Tumor using VGG16 Transfer Learning.",
+
 )
 
 interface.launch()
